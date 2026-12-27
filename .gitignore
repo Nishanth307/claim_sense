@@ -2,9 +2,7 @@
 .venv/
 __pycache__/
 *.pyc
-data/checkpoints.db
-data/uploads/
-data/policy_index.json
+data/
 evals/results_*.csv
 deploy/terraform/.terraform/
 deploy/terraform/*.tfstate*
