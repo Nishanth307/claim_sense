@@ -6,6 +6,21 @@ The agent reads uploaded claim PDFs (claim form, surveyor report, optional polic
 
 ---
 
+## Problem & Solution
+
+### The Problem
+Motor insurance claims teams spend significant manual effort reviewing unstructured PDFs (claim forms, surveyor inspection tables, and police FIRs), cross-checking policy wording exclusions, calculating part-wise depreciation and deductibles, and catching inconsistencies or fraud red flags. Purely manual processing is slow and inconsistent, while letting an LLM handle everything end-to-end introduces arithmetic mistakes, hallucinated policy clauses, and non-auditable decisions.
+
+### What ClaimSense Solves
+ClaimSense automates claims triage and settlement by separating **document understanding** (LLM) from **financial & regulatory rules** (deterministic Python) inside an auditable LangGraph workflow:
+- **Zero-OCR PDF Intake**: Reads each document in isolation into strict Pydantic schemas so cross-document contradictions stay visible.
+- **Grounded Coverage Checks**: Uses clause-level RAG over `policy_wording.md` and validates that cited exclusion IDs actually exist in the retrieved clauses.
+- **Exact Payout Math**: Computes metal/plastic/glass depreciation, zero-dep add-ons, deductibles, and constructive total loss (>75% IDV) deterministically in Python.
+- **Fraud & Risk Routing**: Combines rule-based red flags (watchlist garages, early/repeat claims, inflated estimates, FIR mismatches) with LLM-detected story contradictions to route claims to `AUTO_APPROVE`, `ADJUSTER_REVIEW`, or `SIU_INVESTIGATION`.
+- **Human-in-the-Loop & Audit Trail**: Never auto-rejects; pauses via LangGraph `interrupt()` for Adjuster/SIU sign-off and logs every step in SQLite.
+
+---
+
 ## Workflow
 
 ```
