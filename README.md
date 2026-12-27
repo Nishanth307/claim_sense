@@ -74,6 +74,25 @@ streamlit run ui/portal.py --server.port 8501 --server.headless true
 - **Streamlit Portal**: http://localhost:8501
 - **FastAPI Docs (Swagger)**: http://127.0.0.1:8000/docs
 
+---
+
+## Setup & Running with Docker Compose
+
+Ensure Docker Desktop (or the Docker daemon) is running and `.env` is configured in the project root, then build and start both services:
+
+```bash
+docker compose up --build
+```
+
+- **Streamlit Portal**: http://localhost:8501
+- **FastAPI Docs (Swagger)**: http://localhost:8000/docs
+
+To stop the containers:
+
+```bash
+docker compose down
+```
+
 ### 5. CLI & Evaluations
 
 Process a single sample claim or all claims from the CLI:
