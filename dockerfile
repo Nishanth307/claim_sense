@@ -6,12 +6,12 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 # Install dependencies first so Docker caches this layer when only code changes
-copy requirements.txt . 
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . . 
+COPY . .
 # Build the sample database + claim PDFs inside the image (no API key needed for this step)
-RUN python -m scripts.generate_data 
+RUN python -m scripts.generate
 
 EXPOSE 8000 8501 
 
