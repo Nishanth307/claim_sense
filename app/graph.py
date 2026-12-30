@@ -230,12 +230,12 @@ def finalize(state: ClaimState) -> dict:
     }
         
 
-def after_policy_check(state: ClaimState) -> dict:
+def after_policy_check(state: ClaimState) -> str:
     # A lapsed / TP-only / unlicensed claim is already a REJECT recommendation:
     # skip the coverage LLM call and the amount calculation (saves time and money).
     return "fraud_check" if state["policy_issues"] else "coverage_check"
 
-def after_route(state: ClaimState) -> dict:
+def after_route(state: ClaimState) -> str:
     return "finalize" if state["route"] == "AUTO_APPROVE" else "human_review"
 
 def build_graph() -> StateGraph:
@@ -271,6 +271,7 @@ def build_graph() -> StateGraph:
 @lru_cache
 def get_app():
     """Compiled graph with a SQLite checkpointer (one shared instance per process)."""
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(config.CHECKPOINT_DB_PATH, check_same_thread=False)
     return build_graph().compile(
         checkpointer=SqliteSaver(conn),

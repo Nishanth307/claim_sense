@@ -43,17 +43,29 @@ def get_index() -> tuple[list[dict], np.ndarray]:
 
     wording_hash = hashlib.sha256(config.POLICY_WORDING_PATH.read_bytes()).hexdigest()
     if config.POLICY_INDEX_PATH.exists():
-        saved = json.loads(config.POLICY_INDEX_PATH.read_text())
-        if saved["wording_hash"] == wording_hash and saved["model"] == config.EMBEDDING_MODEL:
+        try:
+            saved = json.loads(config.POLICY_INDEX_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            saved = {}
+        if (saved.get("wording_hash") == wording_hash
+                and saved.get("model") == config.EMBEDDING_MODEL
+                and "clauses" in saved and "vectors" in saved):
             _index_cache = (saved["clauses"], np.array(saved["vectors"], dtype=np.float32))
             return _index_cache
 
     clauses = load_clauses()
+    if not clauses:
+        raise ValueError(f"No policy clauses found in {config.POLICY_WORDING_PATH}")
     vectors, usage = llm.embed("index:policy_wording",
                                [f"[{c['id']}] {c['title']}\n{c['text']}" for c in clauses])
-    config.POLICY_INDEX_PATH.write_text(json.dumps({
-        "wording_hash": wording_hash, "model": config.EMBEDDING_MODEL,
-        "clauses": clauses, "vectors": vectors.tolist()}))
+    config.POLICY_INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config.POLICY_INDEX_PATH.write_text(
+        json.dumps({
+            "wording_hash": wording_hash, "model": config.EMBEDDING_MODEL,
+            "clauses": clauses, "vectors": vectors.tolist(),
+        }),
+        encoding="utf-8",
+    )
     print(f"Built policy index: {len(clauses)} clauses, {usage['input_tokens']} tokens, Rs.{usage['cost_inr']}")
     _index_cache = (clauses, vectors)
     return _index_cache

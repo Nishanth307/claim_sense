@@ -1,6 +1,9 @@
 .env
+.git
+.venv
+venv
 __pycache__
-data/
+data/*
 !data/policy_wording.md
 evals/results_*.csv
 deploy/terraform

@@ -10,7 +10,7 @@ Rule of thumb used here: the LLM only READS and JUDGES. Every number that affect
 """
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -34,14 +34,14 @@ class ClaimForm(BaseModel):
     fir_filed: bool
     witness_available: bool
     garage_id: str = Field(description="Garage code, e.g. G03")
-    garage_estimate: float = Field(description="Total repair estimate from the garage in rupees")
+    garage_estimate: float = Field(ge=0, description="Total repair estimate from the garage in rupees")
 
 
 class AssessedItem(BaseModel):
     """One line of the surveyor's assessment table."""
     description: str
     category: Literal["metal", "plastic_rubber", "fibre_glass", "glass", "labour"]
-    amount: float = Field(description="Assessed amount in rupees before depreciation")
+    amount: float = Field(ge=0, description="Assessed amount in rupees before depreciation")
 
 
 class SurveyReport(BaseModel):
@@ -98,3 +98,11 @@ class ReviewDecision(BaseModel):
     reviewer: str = Field(min_length=2)
     notes: str = Field(default="", description="Shown to the customer in the decision letter. "
                                                 "Required when the reviewer overrides the AI recommendation.")
+
+    @field_validator("reviewer")
+    @classmethod
+    def _strip_reviewer(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Reviewer name must be at least 2 characters")
+        return cleaned

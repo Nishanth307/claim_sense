@@ -92,7 +92,12 @@ def parse(step: str, instructions: str, content: list, schema: type[BaseModel]) 
     )
     in_tok, out_tok = _token_counts(response)
     usage = _usage(step, config.GEMINI_MODEL, in_tok, out_tok)
-    parsed = response.parsed if response.parsed is not None else schema.model_validate_json(response.text)
+    if response.parsed is not None:
+        parsed = response.parsed
+    elif response.text:
+        parsed = schema.model_validate_json(response.text)
+    else:
+        raise RuntimeError(f"Gemini returned an empty response for {step}")
     return parsed, usage
 
 

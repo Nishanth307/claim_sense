@@ -8,6 +8,14 @@ from app.graph import get_app
 from app.schemas import ReviewDecision
 
 
+class ClaimNotFoundError(ValueError):
+    """Raised when a claim ID does not exist."""
+
+
+class ReviewConflictError(ValueError):
+    """Raised when a claim is not in a reviewable state."""
+
+
 def describe(node: str, update: dict) -> str:
     """One readable line per graph step (used by the CLI to show the agent 'thinking')."""
     if node == "__interrupt__":
@@ -69,9 +77,9 @@ def review_claim(claim_id: str, review: ReviewDecision, verbose: bool = False) -
     """Resume a paused claim with the adjuster's / SIU officer's decision."""
     claim = db.get_claim(claim_id)
     if claim is None:
-        raise ValueError(f"Claim {claim_id} not found")
+        raise ClaimNotFoundError(f"Claim {claim_id} not found")
     if claim["status"] not in ("PENDING_ADJUSTER", "PENDING_SIU"):
-        raise ValueError(f"Claim {claim_id} is {claim['status']}, not waiting for review")
+        raise ReviewConflictError(f"Claim {claim_id} is {claim['status']}, not waiting for review")
 
     idv = (claim["details"].get("policy") or {}).get("idv")
     if review.decision == "APPROVE" and idv and review.approved_amount > idv:
@@ -98,7 +106,10 @@ def save_upload(files: dict[str, bytes]) -> tuple[str, Path]:
 
 
 def sample_claim_dir(claim_id: str) -> Path:
-    folder = config.SAMPLE_CLAIMS_DIR / claim_id
-    if not folder.exists():
+    if not claim_id or "/" in claim_id or "\\" in claim_id or claim_id in (".", ".."):
+        raise ValueError(f"No sample claim {claim_id}")
+    base = config.SAMPLE_CLAIMS_DIR.resolve()
+    folder = (base / claim_id).resolve()
+    if folder.parent != base or not folder.is_dir():
         raise ValueError(f"No sample claim {claim_id}")
     return folder

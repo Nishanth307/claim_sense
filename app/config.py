@@ -23,9 +23,10 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 # Gemini 3.6 Flash,"($0.75, $3.75)","Doubles to ($1.50, $7.50) on Jan 1, 2027"
 # Gemini 3.5 Flash-Lite,"($0.30, $2.50)",Standard rate; has free tier
 # Gemini 3.1 Flash-Lite,"($0.25, $1.50)",Text/image/video input ($0.50 audio)
-# Price per 1 million tokens in USD: (input, output). Check https://openai.com/api/pricing before quoting costs.
+# Price per 1 million tokens in USD: (input, output). Check https://ai.google.dev/gemini-api/docs/pricing before quoting costs.
 PRICES_USD_PER_1M = {
-    "gemini-3.1-flash-lite": (0.30, 2.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.5-flash": (0.75, 3.75),
     "gemini-3.1-pro": (2.00, 12.00),
     "gemini-4-hydrogen": (1.50, 7.50),

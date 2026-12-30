@@ -1,7 +1,14 @@
-from app import config,db
+from app import config, db
 from app.schemas import ReviewDecision
-from app.service import process_claim, review_claim, sample_claim_dir, save_upload
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException, status
+from app.service import (
+    ClaimNotFoundError,
+    ReviewConflictError,
+    process_claim,
+    review_claim,
+    sample_claim_dir,
+    save_upload,
+)
+from fastapi import FastAPI, File, HTTPException, UploadFile, status
 
 
 app = FastAPI(
@@ -32,9 +39,12 @@ def submit_claim(
     for name, upload in files.items():
         if upload is None:
             continue
-        if not upload.filename.lower().endswith(".pdf"):
+        if not (upload.filename or "").lower().endswith(".pdf"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{name} must be a PDF")
-        contents[name] = upload.file.read()
+        data = upload.file.read()
+        if not data or not data.startswith(b"%PDF-"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{name} is empty or not a valid PDF")
+        contents[name] = data
     claim_id, folder = save_upload(contents)
     # Runs synchronously (~10-20 s). In production: put the claim on a queue (SQS) and return 202 immediately.
     return process_claim(claim_id, folder)
@@ -50,6 +60,8 @@ def run_sample_claim(claim_id: str):
 
 @app.get("/claims/samples")
 def list_sample_claims():
+    if not config.SAMPLE_CLAIMS_DIR.exists():
+        return []
     return sorted(p.name for p in config.SAMPLE_CLAIMS_DIR.iterdir() if p.is_dir())
 
 @app.get("/claims")
@@ -72,6 +84,10 @@ def get_claim(claim_id: str):
 def submit_review(claim_id: str, review: ReviewDecision):
     try:
         return review_claim(claim_id, review)
-    except ValueError as error:
+    except ClaimNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+    except ReviewConflictError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
 

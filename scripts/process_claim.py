@@ -1,3 +1,9 @@
+"""Process one or more sample claims from the CLI.
+
+Usage:
+    python -m scripts.process_claim CLM-1001
+    python -m scripts.process_claim --all
+"""
 import sys 
 from app import config, db 
 from app.service import process_claim, sample_claim_dir 
@@ -18,5 +24,5 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
         sys.exit(__doc__)
-    ids = sorted(p.name for p in config.SAMPLE_CLAIMS_DIR.iterdir()) if args == ["--all"] else args
+    ids = sorted(p.name for p in config.SAMPLE_CLAIMS_DIR.iterdir() if p.is_dir()) if args == ["--all"] else args
     main(ids)

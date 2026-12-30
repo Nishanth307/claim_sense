@@ -33,8 +33,11 @@ def pct(numerator: int, denominator: int) -> str:
 
 def main() -> None:
     db.init_db()
-    with open(config.EVAL_LABELS_PATH) as fh:
+    with open(config.EVAL_LABELS_PATH, encoding="utf-8") as fh:
         labels = list(csv.DictReader(fh))
+    if not labels:
+        print("No evaluation labels found.")
+        return
 
     rows = []
     print(f"{'claim':<9} {'expected route':<18} {'got route':<21} {'rec':<8} {'payable exp/got':<16} {'fraud':>5} {'Rs.':>5} {'sec':>5}")
@@ -84,7 +87,7 @@ def main() -> None:
     print(f"Failed claims            : {sum(bool(r['error']) for r in rows)}")
 
     out = Path(__file__).parent / f"results_{datetime.now():%Y%m%d_%H%M%S}.csv"
-    with open(out, "w", newline="") as fh:
+    with open(out, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)

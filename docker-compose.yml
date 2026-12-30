@@ -1,14 +1,18 @@
 # Run locally:  docker compose up --build   -> portal http://localhost:8501 , API http://localhost:8000/docs
 services:
   api:
-    build: .
+    build:
+      context: .
+      dockerfile: dockerfile
     env_file: .env 
     ports: ["8000:8000"]
     volumes: 
       - claims-data:/app/data
 
   ui:
-    build: .
+    build:
+      context: .
+      dockerfile: dockerfile
     command: ["streamlit", "run", "ui/portal.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
     environment:
       - API_URL=http://api:8000

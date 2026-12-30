@@ -97,7 +97,7 @@ def claim_details(claim: dict):
         (st.success if cov["covered"] else st.error)(
             f"Coverage: {'COVERED' if cov['covered'] else 'EXCLUDED ' + str(cov['exclusion_clause_ids'])} "
             f"(confidence {cov['confidence']}) - {cov['reasoning']}")
-        st.caption("Clauses retrieved: " + ", ".join(f"{c['id']} ({c['score']})" for c in d["retrieved_clauses"]))
+        st.caption("Clauses retrieved: " + ", ".join(f"{c['id']} ({c['score']})" for c in d.get("retrieved_clauses", [])))
 
     if d.get("assessment"):
         a = d["assessment"]

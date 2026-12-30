@@ -38,6 +38,18 @@ def to_date(value: str) -> date:
     """Convert 'YYYY-MM-DD' into a date object."""
     return date.fromisoformat(value.strip())
 
+
+def _try_parse_date(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        return to_date(value)
+    except ValueError:
+        return None
+
+
+_TIME_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
+
 def normalise_reg(reg: str) -> str:
     """'ka-01 ab 1234' and 'KA-01-AB-1234' should be treated as the same car."""
     return re.sub(r"[^A-Z0-9]", "", reg.upper())
@@ -82,22 +94,31 @@ def check_policy(policy: dict | None, form: dict) -> list[dict]:
                  "detail": f"No policy found with number {form['policy_number']}"}]
 
     issues = []
-    loss_date = to_date(form["loss_date"])
+    loss_date = _try_parse_date(form.get("loss_date"))
 
     if normalise_reg(form["vehicle_reg"]) != normalise_reg(policy["vehicle_reg"]):
         issues.append({"code": "VEHICLE_MISMATCH", "clause": None,
                        "detail": f"Claim is for {form['vehicle_reg']} but policy covers {policy['vehicle_reg']}"})
+
+    if policy["policy_type"] == "THIRD_PARTY":
+        issues.append({"code": "NO_OWN_DAMAGE_COVER", "clause": "TP-1",
+                       "detail": "Liability-only policy: damage to the insured's own car is not covered"})
+
+    if loss_date is None:
+        issues.append({"code": "INVALID_LOSS_DATE", "clause": None,
+                       "detail": f"Could not parse accident date '{form.get('loss_date', '')}'"})
+        return issues
 
     if not (to_date(policy["start_date"]) <= loss_date <= to_date(policy["end_date"])):
         issues.append({"code": "POLICY_NOT_ACTIVE", "clause": None,
                        "detail": f"Accident on {loss_date} is outside policy period "
                                  f"{policy['start_date']} to {policy['end_date']}"})
 
-    if policy["policy_type"] == "THIRD_PARTY":
-        issues.append({"code": "NO_OWN_DAMAGE_COVER", "clause": "TP-1",
-                       "detail": "Liability-only policy: damage to the insured's own car is not covered"})
-
-    if to_date(form["licence_valid_till"]) < loss_date:
+    licence_date = _try_parse_date(form.get("licence_valid_till"))
+    if licence_date is None:
+        issues.append({"code": "INVALID_LICENCE_DATE", "clause": "EXC-5",
+                       "detail": f"Could not verify driving licence expiry date '{form.get('licence_valid_till', '')}'"})
+    elif licence_date < loss_date:
         issues.append({"code": "LICENCE_EXPIRED", "clause": "EXC-5",
                        "detail": f"Driver's licence expired on {form['licence_valid_till']}, "
                                  f"before the accident on {loss_date}"})
@@ -136,7 +157,7 @@ def assess_amount(items: list[dict], policy: dict, loss_date_str: str) -> dict:
     # OD-3: repair cost above 75% of IDV -> constructive total loss, settled on IDV basis.
     total_loss = gross > config.TOTAL_LOSS_RATIO * idv
     if total_loss:
-        payable = idv - deductible
+        payable = max(idv - deductible, 0)
     else:
         payable = min(max(gross - total_depreciation - deductible, 0), idv)
 
@@ -164,9 +185,9 @@ def fraud_score(policy: dict | None, form: dict, survey: dict, fir: dict | None,
         signals.append({"code": code, "points": points if points is not None else FRAUD_POINTS[code],
                         "detail": detail})
 
-    loss_date = to_date(form["loss_date"])
+    loss_date = _try_parse_date(form.get("loss_date"))
 
-    if policy:  # policy can be None when the policy number was not found
+    if policy and loss_date:  # policy can be None when the policy number was not found
         days_since_start = (loss_date - to_date(policy["start_date"])).days
         if 0 <= days_since_start < config.EARLY_CLAIM_DAYS:
             flag("EARLY_CLAIM", f"Accident {days_since_start} days after policy start")
@@ -183,9 +204,11 @@ def fraud_score(policy: dict | None, form: dict, survey: dict, fir: dict | None,
     if not survey["cause_consistent_with_claim"]:
         flag("SURVEYOR_DOUBTS_CAUSE", "Surveyor reports damage is not consistent with the claimed cause")
 
-    delay = (to_date(form["intimation_date"]) - loss_date).days
-    if delay > config.INTIMATION_DAYS_LIMIT:
-        flag("LATE_INTIMATION", f"Reported {delay} days after the accident (limit {config.INTIMATION_DAYS_LIMIT})")
+    intimation_date = _try_parse_date(form.get("intimation_date"))
+    if loss_date and intimation_date:
+        delay = (intimation_date - loss_date).days
+        if delay > config.INTIMATION_DAYS_LIMIT:
+            flag("LATE_INTIMATION", f"Reported {delay} days after the accident (limit {config.INTIMATION_DAYS_LIMIT})")
 
     surveyor_total = sum(item["amount"] for item in survey["items"])
     if surveyor_total > 0 and form["garage_estimate"] > config.ESTIMATE_INFLATION_RATIO * surveyor_total:
@@ -193,9 +216,11 @@ def fraud_score(policy: dict | None, form: dict, survey: dict, fir: dict | None,
         flag("ESTIMATE_INFLATED", f"Garage estimate Rs.{form['garage_estimate']:,.0f} is "
                                   f"{ratio:.0%} of surveyor's Rs.{surveyor_total:,.0f}")
 
-    hour = int(form["loss_time"].split(":")[0])
-    if (hour >= 22 or hour < 5) and not form["fir_filed"] and not form["witness_available"]:
-        flag("UNWITNESSED_NIGHT_ACCIDENT", f"Accident at {form['loss_time']} with no FIR and no witness")
+    time_match = _TIME_RE.match((form.get("loss_time") or "").strip())
+    if time_match:
+        hour = int(time_match.group(1))
+        if 0 <= hour <= 23 and (hour >= 22 or hour < 5) and not form["fir_filed"] and not form["witness_available"]:
+            flag("UNWITNESSED_NIGHT_ACCIDENT", f"Accident at {form['loss_time']} with no FIR and no witness")
 
     for item in inconsistencies:
         points = INCONSISTENCY_POINTS[item["severity"]]

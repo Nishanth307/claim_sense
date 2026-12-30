@@ -1,6 +1,6 @@
 """
 ClaimSense — Agentic Motor Insurance Claims Processor
-File   : app/judgments.py
+File   : app/judgements.py
 Purpose: The three places where we NEED an LLM's judgment (reading meaning, not computing numbers):
            1. check_coverage    -> is this loss excluded by the policy wording?  (RAG + structured output)
            2. check_consistency -> does the claimant's story match the surveyor / police?
@@ -59,7 +59,9 @@ def check_coverage(extracted: dict) -> tuple[dict, list[dict], list[dict]]:
     # Guardrail: the model may only cite clauses we actually gave it (no invented clause IDs).
     retrieved_ids = {c["id"] for c in clauses}
     invented = [cid for cid in coverage["exclusion_clause_ids"] if cid not in retrieved_ids]
-    coverage["exclusion_clause_ids"] = [cid for cid in coverage["exclusion_clause_ids"] if cid in retrieved_ids]
+    coverage["exclusion_clause_ids"] = list(dict.fromkeys(
+        cid for cid in coverage["exclusion_clause_ids"] if cid in retrieved_ids
+    ))
     if invented or (not coverage["covered"] and not coverage["exclusion_clause_ids"]):
         coverage["confidence"] = "low"   # a rejection without a valid clause must go to a human
         coverage["reasoning"] += f" [Guardrail: unsupported clause citation {invented or 'missing'}]"
@@ -129,7 +131,9 @@ def write_letter(state: dict, decision: str, amount: float) -> tuple[str, dict]:
                    for i in state.get("policy_issues", [])]
         coverage = state.get("coverage")
         if coverage and not coverage["covered"]:
-            grounds.append(f"{coverage['reasoning']} (clauses {', '.join(coverage['exclusion_clause_ids'])})")
+            clause_suffix = (f" (clauses {', '.join(coverage['exclusion_clause_ids'])})"
+                             if coverage["exclusion_clause_ids"] else "")
+            grounds.append(f"{coverage['reasoning']}{clause_suffix}")
 
     facts = {
         "claim_id": state["claim_id"],
